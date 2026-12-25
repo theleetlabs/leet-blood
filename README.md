@@ -1,13 +1,77 @@
-# leet-blood
+<div align="center">
 
-A torn, fanged font with a program inside it that makes the letters bleed.
+<h1>leet-blood</h1>
 
-This is an experimental font, made for fun.
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="./assets/leet-blood-still.png" />
+  <img alt="The word leet-blood in torn red letters. Drops grow from the fangs, fall, and splash into a pool of blood." src="./assets/leet-blood.gif" width="900" />
+</picture>
 
-The letters are based on [Chakra Petch](https://github.com/m4rc1e/Chakra-Petch), carved up by a
-script. The program is written in [Blood](https://blood-lang.org/), compiled to WebAssembly and
-stored in the font file. It hangs drips from the fangs, puts text on a wave and can turn letters
-into 1337 digits.
+<p><strong>A torn, fanged font with a program inside it that makes the letters bleed.</strong></p>
+
+<p>This is an experimental font, made for fun.</p>
+
+<p>
+  <a href="#run-it-locally">Run it</a> &middot;
+  <a href="#settings">Settings</a> &middot;
+  <a href="#how-it-works">How it works</a> &middot;
+  <a href="#where-it-bleeds">Where it bleeds</a> &middot;
+  <a href="#change-the-blood-code">Change it</a>
+</p>
+
+<a href="https://github.com/theleetlabs/leet-blood/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/theleetlabs/leet-blood/actions/workflows/ci.yml/badge.svg?branch=main" /></a>
+
+</div>
+
+The program is written in [Blood](https://blood-lang.org/), compiled to WebAssembly and stored in the
+font file. It hangs drips from the fangs, puts text on a wave and can turn letters into 1337 digits.
+The letters are based on [Chakra Petch](https://github.com/m4rc1e/Chakra-Petch), carved up by a script.
+
+## Run it locally
+
+You need Node 20.19 or newer.
+
+```sh
+npm install
+npm run dev
+```
+
+Open the address it prints. You can type your own text and drag it around. The built font and pool module
+are in the repository, so you don't need Blood or Python for this.
+
+## Settings
+
+<img alt="The word leet-blood four times: plain, with drips, on a wave, and spelled with digits as 1337-b100d." src="./assets/settings.svg" width="840" />
+
+The program reads its settings from OpenType features, the same mechanism that turns ligatures on
+and off.
+
+| Feature | Values | What it does |
+| --- | --- | --- |
+| `WAVE` | 0 to 5, default 1 | Height of the wave. 0 is flat. |
+| `DRIP` | 0 to 3, default 1 | How many letters drip. 0 is none, 3 is nearly all. Spaces and dashes stay dry. |
+| `PHAS` | degrees, default 0 | The moment in the wave and the drips. Change it over time to animate. |
+| `LEET` | 0 or 1, default 0 | Swaps A E I L O S T for 4 3 1 1 0 5 7. |
+
+From JavaScript:
+
+```js
+import { BloodFont } from "./web/host.js";
+
+const bytes = await (await fetch("leet-blood.ttf")).arrayBuffer();
+const font = new BloodFont(bytes);
+const { glyphs, width } = font.shape("leet-blood", { WAVE: 2, DRIP: 3 });
+// Each glyph has id, x, y, advance and cluster. Drips are glyphs too, with an advance of 0.
+// font.path(id) gives its SVG path.
+```
+
+Use the `.ttf` here. HarfBuzz can't read compressed `.woff2` files directly.
+
+With HarfBuzz:
+
+```sh
+hb-view --features="WAVE=2,DRIP=3" -o out.png fonts/dist/leet-blood.ttf "leet-blood"
+```
 
 ## How it works
 
@@ -25,13 +89,35 @@ In real terms:
 4. The Blood code asks HarfBuzz to shape the text normally, then changes the heights. For each
    letter that should drip, it reads the outline, finds a fang and adds a drop at the tip.
 
-### Will it work in my browser?
+This is the part that times each drop, with comments added, from
+[`effects.blood`](blood/effects/effects.blood). `turn` goes from 0 to 1 and starts over:
 
-As a normal web font, you'll see the fanged letters, but they won't drip or move. Browsers ignore the `Wasm` table.
+```rust
+if turn < 0.6 {
+    let grown = turn / 0.6
+    strand(longest * grown * grown)      // swell and stretch
+} else {
+    let gone = (turn - 0.6) / 0.4
+    let size = (gone * DROPS.to_f32()).to_u32() + 1
+    Drip {                               // let go
+        drop: if size > DROPS { DROPS } else { size }
+        fall: longest + gone * gone * 0.45
+        ..strand(longest * (1.0 - gone))
+    }
+}
+```
 
-The demo page gets around that. It downloads the font, takes the module out of the table and runs
-it, with `web/host.js` playing the part of HarfBuzz. So the blood runs on that page, and on any page
-that uses `web/host.js`, but not in Word, Figma or someone else's site.
+## Where it bleeds
+
+| Where | Fangs | Drips and wave |
+| --- | :-: | :-: |
+| The demo page, or any page using `web/host.js` | Yes | Yes |
+| HarfBuzz built with its Wasm shaper | Yes | Yes |
+| A normal web font in a browser | Yes | No |
+| Word, Figma and most other apps | Yes | No |
+
+Browsers ignore the `Wasm` table. The demo page gets around that: it downloads the font, takes the
+module out of the table and runs it, with `web/host.js` playing the part of HarfBuzz.
 
 ### What the demo page adds
 
@@ -40,16 +126,7 @@ takes over the fall, the splash and the ripples in the pool. It is a separate 5 
 `web/pool.wasm`, and isn't part of the font. `web/pool.js` lends it memory and reads back the
 results, and the page draws them.
 
-## Run it locally
-
-You need Node 20.19 or newer.
-
-```sh
-npm install
-npm run dev
-```
-
-The built font and pool module are in the repository, so you don't need Blood or Python for this.
+The animation at the top of this README was made with the same two programs, with the wave set to 0.
 
 ## Change the Blood code
 
@@ -84,44 +161,30 @@ npm run test:blood
 npm run pool          # compile it to web/pool.wasm
 ```
 
+If the letters or drips look different, run `npm run media` to redraw the pictures in this README. It
+needs `ffmpeg` and `rsvg-convert`.
+
 Commit `fonts/dist` or `web/pool.wasm` along with your change. The site is built from those files.
 
 Blood is an early pre-alpha and changes often, so the version is pinned in `workspace.blood` and in
 `.github/workflows/ci.yml`. Update both together.
 
-## Settings
+## Good to know
 
-The program reads its settings from OpenType features, the same mechanism that turns ligatures on
-and off.
+- **HarfBuzz is strict about modules.** It refuses any that export `__wasm_call_ctors`, and Blood
+  always does. `scripts/slim_wasm.py` removes that export after checking the function is empty.
+- **No SIMD.** Blood uses Wasm SIMD by default, but HarfBuzz's runtime is often built without it,
+  so the build turns it off.
+- **Every drop is a glyph.** A shaper can pick and place glyphs, but it can't draw. So the font has
+  strands in six lengths, and the code hides the top of each one inside a fang to make it seem to
+  grow smoothly.
+- **Give it room.** Drops can fall about 0.8 em below the line, so use a generous line height.
+- **Left to right only on the demo page.** The font has no right-to-left letters.
 
-| Feature | Values | What it does |
-| --- | --- | --- |
-| `WAVE` | 0 to 5, default 1 | Height of the wave. 0 is flat. |
-| `DRIP` | 0 to 3, default 1 | How many letters drip. 0 is none, 3 is nearly all. Spaces and dashes stay dry. |
-| `PHAS` | degrees, default 0 | The moment in the wave and the drips. Change it over time to animate. |
-| `LEET` | 0 or 1, default 0 | Swaps A E I L O S T for 4 3 1 1 0 5 7. |
+## More
 
-From JavaScript:
-
-```js
-import { BloodFont } from "./web/host.js";
-
-const bytes = await (await fetch("leet-blood.ttf")).arrayBuffer();
-const font = new BloodFont(bytes);
-const { glyphs, width } = font.shape("leet-blood", { WAVE: 2, DRIP: 3 });
-// Each glyph has id, x, y, advance and cluster. Drips are glyphs too, with an advance of 0.
-// font.path(id) gives its SVG path.
-```
-
-Use the `.ttf` here. HarfBuzz can't read compressed `.woff2` files directly.
-
-With HarfBuzz:
-
-```sh
-hb-view --features="WAVE=2,DRIP=3" -o out.png fonts/dist/leet-blood.ttf "leet-blood"
-```
-
-## Test against real HarfBuzz
+<details>
+<summary><strong>Test against real HarfBuzz</strong></summary>
 
 The HarfBuzz your system comes with almost certainly has the Wasm shaper turned off. This builds
 one with it on, inside `build/`, and compares the results:
@@ -135,7 +198,10 @@ npm run test:harfbuzz
 file, which is how we know the demo page and HarfBuzz agree. If you change the effect on purpose,
 run `python3 scripts/test_harfbuzz.py --update`.
 
-## Put it on GitHub Pages
+</details>
+
+<details>
+<summary><strong>Put it on GitHub Pages</strong></summary>
 
 1. Push this folder to a repository with `main` as its default branch.
 2. In the repository, open **Settings**, then **Pages**, and set **Source** to **GitHub Actions**.
@@ -144,7 +210,10 @@ run `python3 scripts/test_harfbuzz.py --update`.
 The site appears at `https://<username>.github.io/<repository>/`. On a free GitHub plan the
 repository has to be public.
 
-## What's where
+</details>
+
+<details>
+<summary><strong>What's where</strong></summary>
 
 ```
 blood/effects/     the wave, drips and digits, with tests
@@ -154,23 +223,14 @@ blood/basin/       the pool's entry points, and the memory it shares with the pa
 fonts/src/         the original font
 fonts/dist/        the built font and module
 scripts/           carve.py cuts the letters, drips.py draws the drops, build_font.py runs it all,
-                   build_pool.py builds the pool
+                   build_pool.py builds the pool, make_media.js draws this page's pictures
 web/               the demo page, host.js, which runs the font's module, and pool.js, which runs
                    the pool's
+assets/            the pictures in this README
 tests/             tests, and reference output from HarfBuzz
 ```
 
-## Good to know
-
-- **HarfBuzz is strict about modules.** It refuses any that export `__wasm_call_ctors`, and Blood
-  always does. `scripts/slim_wasm.py` removes that export after checking the function is empty.
-- **No SIMD.** Blood uses Wasm SIMD by default, but HarfBuzz's runtime is often built without it,
-  so the build turns it off.
-- **Every drop is a glyph.** A shaper can pick and place glyphs, but it can't draw. So the font has
-  strands in six lengths, and the code hides the top of each one inside a fang to make it seem to
-  grow smoothly.
-- **Give it room.** Drops can fall about 0.8 em below the line, so use a generous line height.
-- **Left to right only on the demo page.** The font has no right-to-left letters.
+</details>
 
 ## License
 

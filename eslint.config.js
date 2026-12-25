@@ -5,5 +5,5 @@ export default [
   { ignores: ["dist/", "build/", ".venv/"] },
   js.configs.recommended,
   { files: ["web/**"], languageOptions: { globals: globals.browser } },
-  { files: ["tests/**", "*.config.js"], languageOptions: { globals: globals.node } },
+  { files: ["tests/**", "scripts/**", "*.config.js"], languageOptions: { globals: globals.node } },
 ];

@@ -15,6 +15,7 @@
     "font": "python3 scripts/build_font.py",
     "font:prebuilt": "python3 scripts/build_font.py --prebuilt",
     "pool": "python3 scripts/build_pool.py",
+    "media": "node scripts/make_media.js",
     "lint": "eslint .",
     "test": "npm run test:web && npm run test:scripts",
     "test:web": "node --test tests/*.test.js",

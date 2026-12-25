@@ -8,6 +8,7 @@
 - The page compares the font with and without its program, shows the `drip` function choosing what
   a drop does, and draws the font file to scale.
 - `npm run pool` builds the new program. CI builds and tests it too.
+- A new README, with an animation. `npm run media` redraws its pictures from the real font.
 - The "Run Blood" switch is gone. The comparison takes its place.
 
 ## 0.2.0
