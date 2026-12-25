@@ -1,21 +1,11 @@
 import fontUrl from "../fonts/dist/leet-blood.ttf?url";
 import poolUrl from "./pool.wasm?url";
 import effects from "../blood/effects/effects.blood?raw";
-import shaper from "../blood/shaper/shaper.blood?raw";
-import physics from "../blood/pool/pool.blood?raw";
-import physicsPackage from "../blood/pool/package.blood?raw";
 import { cut, showCode } from "./source.js";
 
 const $ = (id) => document.getElementById(id);
 const FANG_DEGREES_PER_SECOND = 45;
 const still = matchMedia("(prefers-reduced-motion: reduce)");
-
-function showExcerpts() {
-  const signature = (name) => cut(shaper, `priv fn ${name}(`, " {\n").replace(/ \{$/, "");
-  showCode($("needs-code"), `${signature("wave")}\n\n${signature("fang")}`);
-  showCode($("defer-code"), cut(shaper, "    let outline = Outline {}", "defer Host.free_outline(mut outline)\n").replace(/^ {4}/gm, ""));
-  showCode($("ripple-code"), `${physicsPackage.trim()}\n\n${cut(physics, "pub fn ripple(", "\n}\n")}`);
-}
 
 async function download(url) {
   const response = await fetch(url);
@@ -180,7 +170,6 @@ async function start(drip) {
   if (redraw()) setPlaying(playing);
 }
 
-showExcerpts();
 const drip = cut(effects, "pub fn drip(", "\n}\n");
 showCode($("drip-code"), drip);
 try {

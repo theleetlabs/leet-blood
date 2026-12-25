@@ -101,6 +101,45 @@ if turn < 0.6 {
 }
 ```
 
+### Credit
+
+Putting a program in a font isn't our idea. HarfBuzz added its experimental
+[Wasm shaper](https://github.com/harfbuzz/harfbuzz/blob/main/docs/wasm-shaper.md) in version 8.0, and that's
+what makes this possible. Its [collection of examples](https://github.com/harfbuzz/harfbuzz-wasm-examples)
+links to other fonts that do it, including [one with a language model inside](https://fuglede.github.io/llama.ttf/).
+
+## Why it's a good fit for Blood
+
+A function's signature says what it can reach. In [`shaper.blood`](blood/shaper/shaper.blood), `wave` can
+only touch memory, while `fang` can also call HarfBuzz:
+
+```rust
+priv fn wave(run: Contents, em: Scale, features: u32, count: u32) needs { std.Unsafe }
+
+priv fn fang(font: u32, glyph: u32, em: Scale, pick: u32) -> Option<(f32, f32)> needs { Host, std.Unsafe }
+```
+
+`fang` borrows the letter's outline from HarfBuzz and has to give it back. After this `defer` there are four
+ways out of the function, and the outline is handed back on all of them:
+
+```rust
+let outline = Outline {}
+if Host.copy_outline(font, glyph, mut outline) == 0 { return .None }
+defer Host.free_outline(mut outline)
+```
+
+The pool's physics is a package with no capabilities (`caps: []`), so the compiler won't let it touch raw
+memory, and its tests run without a browser. This is the ripple, from
+[`pool.blood`](blood/pool/pool.blood):
+
+```rust
+pub fn ripple(c: Column, left: f32, right: f32, dt: f32) -> Column {
+    let force = (left + right - c.up * 2.0) * SPREAD - c.up * PULL - c.speed * CALM
+    let speed = c.speed + force * dt
+    Column { up: c.up + speed * dt, speed }
+}
+```
+
 ## Where it bleeds
 
 | Where | Fangs | Drips and wave |
@@ -209,6 +248,11 @@ tests/             tests, and reference output from HarfBuzz
 ```
 
 </details>
+
+## Contributing
+
+Found a bug or have an idea? [Open an issue](https://github.com/theleetlabs/leet-blood/issues). Pull requests
+are only open to collaborators, so please don't start on a fix before we've talked about it there.
 
 ## License
 
