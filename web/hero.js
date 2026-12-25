@@ -28,6 +28,7 @@ export class Hero {
   #pool;
   #parts;
   #ids;
+  #dripIds;
   #layout = null;
   #rows = [];
   #wasFalling = new Map();
@@ -46,6 +47,7 @@ export class Hero {
     this.#pool = pool;
     this.#parts = parts;
     this.#ids = dripGlyphs(font);
+    this.#dripIds = new Set([...this.#ids.strands, ...this.#ids.drops]);
     this.measure();
   }
 
@@ -138,10 +140,11 @@ export class Hero {
     this.#rows = shaped.map(({ glyphs, width }, r) => {
       const line = box.top + baseline(r, size);
       const place = (glyph) => ({ id: glyph.id, x: box.left + glyph.x * scale, y: line - glyph.y * scale });
-      const pieces = Map.groupBy(glyphs.filter((g) => !g.advance), (g) => g.cluster);
+      const pieces = Map.groupBy(glyphs.filter((g) => this.#dripIds.has(g.id)), (g) => g.cluster);
       for (const [cluster, parts] of pieces) this.#drawDrip(`${r}:${cluster}`, parts, place, visible);
-      const letters = glyphs.filter((g) => g.advance);
-      visible.push(...letters.map(place));
+      const textGlyphs = glyphs.filter((g) => !this.#dripIds.has(g.id));
+      visible.push(...textGlyphs.map(place));
+      const letters = textGlyphs.filter((g) => g.advance);
       return { ...rows[r], letters: letters.map((g) => ({ ...place(g), cluster: g.cluster })), end: box.left + width * scale, line };
     });
     drawGlyphs(this.#parts.letters, this.#font, visible, size);

@@ -78,6 +78,11 @@ def build_font() -> None:
     rename(font)
     carve_font(font)
     add_drips(font)
+    glyf = font["glyf"]
+    y_min = min(glyf[name].yMin for name in font.getGlyphOrder() if glyf[name].numberOfContours)
+    y_max = max(glyf[name].yMax for name in font.getGlyphOrder() if glyf[name].numberOfContours)
+    font["OS/2"].usWinDescent = max(font["OS/2"].usWinDescent, -y_min)
+    font["OS/2"].usWinAscent = max(font["OS/2"].usWinAscent, y_max)
     table = DefaultTable("Wasm")
     table.data = SHAPER.read_bytes()
     font["Wasm"] = table

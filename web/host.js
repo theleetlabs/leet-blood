@@ -194,6 +194,9 @@ export class BloodFont {
         const run = this.#run;
         const info = this.#allocate(run.length * ITEM);
         const pos = this.#allocate(run.length * ITEM);
+        const mem = new Uint8Array(this.#room.memory.buffer);
+        mem.fill(0, info, info + run.length * ITEM);
+        mem.fill(0, pos, pos + run.length * ITEM);
         const view = this.#view;
         run.forEach((item, i) => {
           view.setUint32(info + i * ITEM, item.codepoint, true);

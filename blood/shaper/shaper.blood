@@ -43,32 +43,46 @@ priv fn at<T>(address: u32) -> std.ffi.MutPtr<T> needs { std.Unsafe } {
     std.ffi.MutPtr.from_raw<T>(address.to_u64())
 }
 
-priv fn read_settings(features: u32, count: u32) -> effects.Settings needs { std.Unsafe } {
+priv fn read_settings(features: u32, count: u32, cluster: u32) -> effects.Settings needs { std.Unsafe } {
     let s = effects.Settings {}
     if count == 0 { return s }
     let list = at<Feature>(features)
     for i in 0..count.to_u64() {
         let f = list.read_at(i)
-        s = s.apply(f.tag, f.value)
+        if cluster >= f.start && cluster < f.end {
+            s = s.apply(f.tag, f.value)
+        }
     }
     s
 }
 
+priv fn any_leet(features: u32, count: u32) -> bool needs { std.Unsafe } {
+    if count == 0 { return false }
+    let list = at<Feature>(features)
+    let tag = effects.tag('L', 'E', 'E', 'T')
+    for i in 0..count.to_u64() {
+        let f = list.read_at(i)
+        if f.tag == tag && f.value != 0 { return true }
+    }
+    false
+}
+
 /// Swaps letters for digits while the buffer still holds characters, so the normal shaper
 /// then picks the digits' glyphs, widths and kerning.
-priv fn leet_text(buffer: u32) -> bool needs { Host, std.Unsafe } {
+priv fn leet_text(buffer: u32, features: u32, count: u32) -> bool needs { Host, std.Unsafe } {
     let text = Contents {}
     if Host.copy_contents(buffer, mut text) == 0 { return false }
+    defer Host.free_contents(mut text)
     if text.length == 0 { return true }
     let info = at<GlyphInfo>(text.info)
     for i in 0..text.length.to_u64() {
         let g = info.read_at(i)
-        g.codepoint = effects.leet(g.codepoint)
-        info.write_at(i, g)
+        if read_settings(features, count, g.cluster).leet {
+            g.codepoint = effects.leet(g.codepoint)
+            info.write_at(i, g)
+        }
     }
-    let ok = Host.set_contents(buffer, text) != 0
-    Host.free_contents(mut text)
-    ok
+    Host.set_contents(buffer, text) != 0
 }
 
 /// The size of an em in the units HarfBuzz uses for positions.
@@ -76,16 +90,20 @@ priv fn leet_text(buffer: u32) -> bool needs { Host, std.Unsafe } {
 priv struct Scale { x: f32, y: f32 }
 
 /// Lifts each glyph along a sine wave.
-priv fn wave(s: effects.Settings, run: Contents, em: Scale) needs { std.Unsafe } {
+priv fn wave(run: Contents, em: Scale, features: u32, count: u32) needs { std.Unsafe } {
+    let info = at<GlyphInfo>(run.info)
     let pos = at<GlyphPosition>(run.pos)
     let x: f32 = 0.0
     for i in 0..run.length.to_u64() {
         let p = pos.read_at(i)
         let advance = p.x_advance.to_f32()
-        let up = effects.lift(s, x + advance / 2.0, em.x)
-        // lift works in x units; the y scale can differ, or be negative when y points down.
-        p.y_offset = p.y_offset + (up * em.y / em.x).to_i32()
-        pos.write_at(i, p)
+        let s = read_settings(features, count, info.read_at(i).cluster)
+        if s.wave != 0 {
+            let up = effects.lift(s, x + advance / 2.0, em.x)
+            // lift works in x units; the y scale can differ, or be negative when y points down.
+            p.y_offset = p.y_offset + (up * em.y / em.x).to_i32()
+            pos.write_at(i, p)
+        }
         x = x + advance
     }
 }
@@ -99,6 +117,8 @@ priv fn fang(font: u32, glyph: u32, em: Scale, pick: u32) -> Option<(f32, f32)> 
     let count = outline.n_points.to_u64()
     if count < 3 { return .None }
     let points = at<OutlinePoint>(outline.points)
+    let n_contours = outline.n_contours.to_u64()
+    let contours = at<u32>(outline.contours)
     // Heights in em, so "lower" means the same thing whichever way y points.
     let lowest: f32 = 100.0
     for i in 0..count {
@@ -107,26 +127,66 @@ priv fn fang(font: u32, glyph: u32, em: Scale, pick: u32) -> Option<(f32, f32)> 
     }
     // First count the fangs, then walk to the one that was picked.
     let total: u32 = 0
-    for i in 1..count - 1 {
-        if is_fang(points, i, em.y, lowest) { total += 1 }
+    let start: u64 = 0
+    for c in 0..n_contours {
+        let end = contours.read_at(c).to_u64()
+        if end <= start || end > count {
+            start = end
+            continue
+        }
+        let len = end - start
+        let eff = if len > 1 && points.read_at(end - 1).x == points.read_at(start).x && points.read_at(end - 1).y == points.read_at(start).y {
+            len - 1
+        } else {
+            len
+        }
+        if eff >= 3 {
+            for k in 0..eff {
+                let idx = start + k
+                let prev = start + (if k == 0 { eff - 1 } else { k - 1 })
+                let next = start + (if k + 1 == eff { 0 } else { k + 1 })
+                if is_fang(points, idx, prev, next, em.y, lowest) { total += 1 }
+            }
+        }
+        start = end
     }
     if total == 0 { return .None }
     let left = pick % total
-    for i in 1..count - 1 {
-        if !is_fang(points, i, em.y, lowest) { continue }
-        if left == 0 {
-            let p = points.read_at(i)
-            return .Some((p.x, p.y))
+    start = 0
+    for c in 0..n_contours {
+        let end = contours.read_at(c).to_u64()
+        if end <= start || end > count {
+            start = end
+            continue
         }
-        left -= 1
+        let len = end - start
+        let eff = if len > 1 && points.read_at(end - 1).x == points.read_at(start).x && points.read_at(end - 1).y == points.read_at(start).y {
+            len - 1
+        } else {
+            len
+        }
+        if eff >= 3 {
+            for k in 0..eff {
+                let idx = start + k
+                let prev = start + (if k == 0 { eff - 1 } else { k - 1 })
+                let next = start + (if k + 1 == eff { 0 } else { k + 1 })
+                if !is_fang(points, idx, prev, next, em.y, lowest) { continue }
+                if left == 0 {
+                    let p = points.read_at(idx)
+                    return .Some((p.x, p.y))
+                }
+                left -= 1
+            }
+        }
+        start = end
     }
     .None
 }
 
-priv fn is_fang(points: std.ffi.MutPtr<OutlinePoint>, i: u64, em: f32, lowest: f32) -> bool needs { std.Unsafe } {
+priv fn is_fang(points: std.ffi.MutPtr<OutlinePoint>, i: u64, prev: u64, next: u64, em: f32, lowest: f32) -> bool needs { std.Unsafe } {
     let p = points.read_at(i)
     let y = p.y / em
-    p.kind <= 1 && y < lowest + 0.1 && y < points.read_at(i - 1).y / em && y < points.read_at(i + 1).y / em
+    p.kind <= 1 && y < lowest + 0.1 && y < points.read_at(prev).y / em && y < points.read_at(next).y / em
 }
 
 /// A glyph to add after the letter it hangs from.
@@ -138,12 +198,15 @@ priv const STRAND_CHARACTER: u32 = 0xE000
 priv const DROP_CHARACTER: u32 = 0xE010
 
 /// Hangs drips from the wet letters, as extra glyphs that take up no width.
-priv fn bleed(font: u32, s: effects.Settings, mut run: Contents, em: Scale) -> bool needs { Host, std.Unsafe } {
+priv fn bleed(font: u32, mut run: Contents, em: Scale, features: u32, count: u32) -> bool needs { Host, std.Unsafe } {
     let pieces: Vec<Piece> = Vec.new()
     let info = at<GlyphInfo>(run.info)
     let pos = at<GlyphPosition>(run.pos)
     for i in 0..run.length.to_u64() {
-        let glyph = info.read_at(i).codepoint
+        let item = info.read_at(i)
+        let s = read_settings(features, count, item.cluster)
+        if s.drip == 0 { continue }
+        let glyph = item.codepoint
         let place = i.to_u32()
         if !effects.is_wet(s, place, glyph) { continue }
         let .Some((fang_x, fang_y)) = fang(font, glyph, em, effects.roll(place, glyph, 4)) else { continue }
@@ -153,10 +216,14 @@ priv fn bleed(font: u32, s: effects.Settings, mut run: Contents, em: Scale) -> b
         let x = p.x_offset - p.x_advance + fang_x.to_i32()
         let y = p.y_offset + fang_y.to_i32()
         let strand = Host.glyph_for(font, STRAND_CHARACTER + d.strand, 0)
-        pieces.push(Piece { after: i, glyph: strand, x, y: y + (d.raise * em.y).to_i32() })
+        if strand != 0 {
+            pieces.push(Piece { after: i, glyph: strand, x, y: y + (d.raise * em.y).to_i32() })
+        }
         if d.drop != 0 {
             let drop = Host.glyph_for(font, DROP_CHARACTER + d.drop, 0)
-            pieces.push(Piece { after: i, glyph: drop, x, y: y - (d.fall * em.y).to_i32() })
+            if drop != 0 {
+                pieces.push(Piece { after: i, glyph: drop, x, y: y - (d.fall * em.y).to_i32() })
+            }
         }
     }
     if pieces.len() == 0 { return true }
@@ -188,7 +255,7 @@ priv fn bleed(font: u32, s: effects.Settings, mut run: Contents, em: Scale) -> b
 }
 
 /// Moves the shaped glyphs and adds the drips.
-priv fn haunt(font: u32, buffer: u32, s: effects.Settings) -> bool needs { Host, std.Unsafe } {
+priv fn haunt(font: u32, buffer: u32, features: u32, count: u32) -> bool needs { Host, std.Unsafe } {
     let em_x: i32 = 0
     let em_y: i32 = 0
     Host.font_scale(font, mut em_x, mut em_y)
@@ -196,25 +263,23 @@ priv fn haunt(font: u32, buffer: u32, s: effects.Settings) -> bool needs { Host,
     let em = Scale { x: em_x.to_f32(), y: em_y.to_f32() }
     let run = Contents {}
     if Host.copy_contents(buffer, mut run) == 0 { return false }
+    defer Host.free_contents(mut run)
     if run.length == 0 { return true }
-    if s.wave != 0 { wave(s, run, em) }
-    let ok = (s.drip == 0 || bleed(font, s, mut run, em)) && Host.set_contents(buffer, run) != 0
-    Host.free_contents(mut run)
-    ok
+    wave(run, em, features, count)
+    bleed(font, mut run, em, features, count) && Host.set_contents(buffer, run) != 0
 }
 
 /// The entry point. Returns 0 to tell HarfBuzz that shaping failed.
 @export("shape")
 pub fn shape(_plan: u32, font: u32, buffer: u32, features: u32, count: u32) -> i32 {
     provide { Host, std.Unsafe } {
-        let s = read_settings(features, count)
-        if s.leet && !leet_text(buffer) { return 0 }
+        if any_leet(features, count) && !leet_text(buffer, features, count) { return 0 }
         // Normal OpenType shaping first: glyphs, kerning, ligatures.
         if Host.shape_with(font, buffer, features, count, c"ot") == 0 { return 0 }
         // 4 is left to right and 5 is right to left. The effects are for horizontal text only.
         let direction = Host.direction(buffer)
         let horizontal = direction == 4 || direction == 5
-        if horizontal && (s.wave != 0 || s.drip != 0) && !haunt(font, buffer, s) { return 0 }
+        if horizontal && !haunt(font, buffer, features, count) { return 0 }
         1
     }
 }

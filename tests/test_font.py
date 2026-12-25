@@ -46,6 +46,19 @@ class SlimTest(unittest.TestCase):
         with self.assertRaises(WasmError):
             slim(b"not wasm")
 
+    def test_encodes_utf8_export_name_byte_length(self):
+        utf8_name = "s\u00e9"
+        raw = export(utf8_name, 0, 0)
+        # export() above uses len(name) (char count), so build a valid export with byte length 3:
+        encoded = utf8_name.encode()
+        exports = [export("memory", 2, 0), export("shape", 0, 0), bytes([len(encoded)]) + encoded + bytes([0, 2])]
+        body = bytes([len(exports)]) + b"".join(exports)
+        bodies = [b"\x00\x0b", b"\x00\x0b", b"\x00\x0b"]
+        code = b"\x03" + b"".join(bytes([len(b)]) + b for b in bodies)
+        wasm = HEADER + TYPES + bytes([7, len(body)]) + body + bytes([10, len(code)]) + code
+        parts = dict(sections(slim(wasm, {"memory", "shape", utf8_name})))
+        self.assertEqual([name for name, _, _ in read_exports(parts[EXPORT])], ["memory", "shape", utf8_name])
+
 
 class PoolTest(unittest.TestCase):
     def test_pool_imports_nothing(self):
@@ -100,6 +113,10 @@ class FontTest(unittest.TestCase):
         self.assertEqual(names.getDebugName(6), "LeetBlood-Regular")
         self.assertIn("Chakra Petch Project Authors", names.getDebugName(0))
         self.assertIn("SIL Open Font License", names.getDebugName(13))
+
+    def test_win_metrics_cover_carved_glyphs(self):
+        self.assertGreaterEqual(self.font["OS/2"].usWinDescent, -self.font["head"].yMin)
+        self.assertGreaterEqual(self.font["OS/2"].usWinAscent, self.font["head"].yMax)
 
 
 if __name__ == "__main__":

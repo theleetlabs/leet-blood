@@ -113,7 +113,8 @@ def slim(data: bytes, keep: set[str] = KEEP) -> bytes:
     kept = [e for e in exports if e[0] in keep]
     body = write_u32(len(kept))
     for name, kind, index in kept:
-        body += write_u32(len(name)) + name.encode() + bytes([kind]) + write_u32(index)
+        encoded = name.encode()
+        body += write_u32(len(encoded)) + encoded + bytes([kind]) + write_u32(index)
 
     out = bytearray(b"\0asm\1\0\0\0")
     for kind, content in parts:

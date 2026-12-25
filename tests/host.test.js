@@ -62,3 +62,10 @@ test("a font without the table is refused", () => {
   const base = readFileSync(new URL("../fonts/src/ChakraPetch-Bold.ttf", import.meta.url));
   assert.throws(() => new BloodFont(base), /no Wasm table/);
 });
+
+test("Thai combining marks keep their zero-advance glyphs", () => {
+  const plain = font.shapePlain("สวัสดี");
+  const shaped = font.shape("สวัสดี", { WAVE: 0, DRIP: 0 });
+  assert.deepEqual(shaped, plain);
+  assert.ok(shaped.glyphs.some((g) => g.advance === 0));
+});
