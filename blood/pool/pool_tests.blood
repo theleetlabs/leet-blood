@@ -1,0 +1,64 @@
+namespace pool
+
+priv const STEP: f32 = 0.008333334
+
+test "a drop falls faster and faster, and keeps its size" {
+    let a = fall(Drop { size: 8.0 }, STEP)
+    let b = fall(a, STEP)
+    assert a.y > 0.0
+    assert b.y - a.y > a.y
+    assert b.size == 8.0
+}
+
+test "a level pool stays level" {
+    assert ripple(Column {}, 0.0, 0.0, STEP) == Column {}
+}
+
+test "a raised column sinks, and a raised neighbour lifts it" {
+    assert ripple(Column { up: 10.0 }, 0.0, 0.0, STEP).up < 10.0
+    assert ripple(Column {}, 10.0, 0.0, STEP).up > 0.0
+}
+
+test "a disturbed column settles" {
+    let c = Column { up: 40.0 }
+    for _ in 0..2400 { c = ripple(c, 0.0, 0.0, STEP) }
+    assert c.up < 0.1 && c.up > -0.1
+}
+
+test "a landing pushes the middle down, a ring up, and far away not at all" {
+    let d = Drop { vy: 800.0, size: 8.0 }
+    assert push(d, 0.0) < 0.0
+    assert push(d, 30.0) > 0.0
+    assert push(d, 500.0) == 0.0
+}
+
+test "splashes go up and are smaller than the drop" {
+    let d = Drop { vy: 800.0, size: 8.0 }
+    let seed: u32 = 7
+    for i in 0u32..40u32 {
+        seed = luck(seed)
+        let s = splash(d, i, seed / 65536)
+        assert s.vy < 0.0
+        assert s.size > 0.0 && s.size < 3.2
+    }
+}
+
+test "the first drop makes a puddle, the pool fills slowly, and it never overfills" {
+    let target = fill(0.0)
+    assert target > 0.03 && target < 0.1
+    for _ in 0..50 { target = fill(target) }
+    assert target < 0.6
+    for _ in 0..1000 { target = fill(target) }
+    assert target == 1.0
+}
+
+test "the pool closes in on its target without passing it" {
+    let depth: f32 = 0.0
+    for _ in 0..2400 {
+        let next = rise(depth, 1.0, STEP)
+        assert next >= depth && next <= 1.0
+        depth = next
+    }
+    assert depth > 0.99
+    assert rise(0.0, 1.0, 50.0) == 1.0
+}

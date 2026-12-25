@@ -1,0 +1,220 @@
+/// The half that talks to HarfBuzz. HarfBuzz calls `shape` once for each run of text.
+///
+/// Struct layouts and host functions follow `src/hb-wasm-api.h` in HarfBuzz.
+namespace shaper
+
+/// One character before shaping, one glyph after it.
+@repr(C) @derive(Copy)
+pub struct GlyphInfo { codepoint: u32, mask: u32, cluster: u32, var1: u32, var2: u32 }
+
+@repr(C) @derive(Copy)
+pub struct GlyphPosition { x_advance: i32, y_advance: i32, x_offset: i32, y_offset: i32, var: u32 }
+
+/// Where HarfBuzz put its copy of the text: addresses in this module's own memory.
+@repr(C) @derive(Copy)
+pub struct Contents { length: u32 = 0, info: u32 = 0, pos: u32 = 0 }
+
+@repr(C) @derive(Copy)
+pub struct Feature { tag: u32, value: u32, start: u32, end: u32 }
+
+/// A letter's shape: `n_points` points at `points`.
+@repr(C) @derive(Copy)
+pub struct Outline { n_points: u32 = 0, points: u32 = 0, n_contours: u32 = 0, contours: u32 = 0 }
+
+/// `kind` 0 and 1 are corners. 2 and 3 are the control points and ends of curves.
+@repr(C) @derive(Copy)
+pub struct OutlinePoint { x: f32, y: f32, kind: u32 }
+
+/// What HarfBuzz (or `web/host.js`) provides. Font and buffer arguments are opaque tokens.
+pub extern service Host {
+    fn shape_with(font: u32, buffer: u32, features: u32, count: u32, shaper: std.ffi.CStr) -> u32 = "shape_with"
+    fn copy_contents(buffer: u32, mut contents: Contents) -> u32 = "buffer_copy_contents"
+    fn set_contents(buffer: u32, contents: Contents) -> u32 = "buffer_set_contents"
+    fn free_contents(mut contents: Contents) -> () = "buffer_contents_free"
+    fn resize_contents(mut contents: Contents, size: u32) -> u32 = "buffer_contents_realloc"
+    fn direction(buffer: u32) -> u32 = "buffer_get_direction"
+    fn font_scale(font: u32, mut x: i32, mut y: i32) -> () = "font_get_scale"
+    fn glyph_for(font: u32, character: u32, variation: u32) -> u32 = "font_get_glyph"
+    fn copy_outline(font: u32, glyph: u32, mut outline: Outline) -> u32 = "font_copy_glyph_outline"
+    fn free_outline(mut outline: Outline) -> () = "glyph_outline_free"
+}
+
+priv fn at<T>(address: u32) -> std.ffi.MutPtr<T> needs { std.Unsafe } {
+    std.ffi.MutPtr.from_raw<T>(address.to_u64())
+}
+
+priv fn read_settings(features: u32, count: u32) -> effects.Settings needs { std.Unsafe } {
+    let s = effects.Settings {}
+    if count == 0 { return s }
+    let list = at<Feature>(features)
+    for i in 0..count.to_u64() {
+        let f = list.read_at(i)
+        s = s.apply(f.tag, f.value)
+    }
+    s
+}
+
+/// Swaps letters for digits while the buffer still holds characters, so the normal shaper
+/// then picks the digits' glyphs, widths and kerning.
+priv fn leet_text(buffer: u32) -> bool needs { Host, std.Unsafe } {
+    let text = Contents {}
+    if Host.copy_contents(buffer, mut text) == 0 { return false }
+    if text.length == 0 { return true }
+    let info = at<GlyphInfo>(text.info)
+    for i in 0..text.length.to_u64() {
+        let g = info.read_at(i)
+        g.codepoint = effects.leet(g.codepoint)
+        info.write_at(i, g)
+    }
+    let ok = Host.set_contents(buffer, text) != 0
+    Host.free_contents(mut text)
+    ok
+}
+
+/// The size of an em in the units HarfBuzz uses for positions.
+@derive(Copy)
+priv struct Scale { x: f32, y: f32 }
+
+/// Lifts each glyph along a sine wave.
+priv fn wave(s: effects.Settings, run: Contents, em: Scale) needs { std.Unsafe } {
+    let pos = at<GlyphPosition>(run.pos)
+    let x: f32 = 0.0
+    for i in 0..run.length.to_u64() {
+        let p = pos.read_at(i)
+        let advance = p.x_advance.to_f32()
+        let up = effects.lift(s, x + advance / 2.0, em.x)
+        // lift works in x units; the y scale can differ, or be negative when y points down.
+        p.y_offset = p.y_offset + (up * em.y / em.x).to_i32()
+        pos.write_at(i, p)
+        x = x + advance
+    }
+}
+
+/// One of a letter's fangs, in position units: a corner lower than the corners beside it, and
+/// near the letter's bottom. `None` if there's nothing to hang a drip from, such as a space.
+priv fn fang(font: u32, glyph: u32, em: Scale, pick: u32) -> Option<(f32, f32)> needs { Host, std.Unsafe } {
+    let outline = Outline {}
+    if Host.copy_outline(font, glyph, mut outline) == 0 { return .None }
+    defer Host.free_outline(mut outline)
+    let count = outline.n_points.to_u64()
+    if count < 3 { return .None }
+    let points = at<OutlinePoint>(outline.points)
+    // Heights in em, so "lower" means the same thing whichever way y points.
+    let lowest: f32 = 100.0
+    for i in 0..count {
+        let y = points.read_at(i).y / em.y
+        if y < lowest { lowest = y }
+    }
+    // First count the fangs, then walk to the one that was picked.
+    let total: u32 = 0
+    for i in 1..count - 1 {
+        if is_fang(points, i, em.y, lowest) { total += 1 }
+    }
+    if total == 0 { return .None }
+    let left = pick % total
+    for i in 1..count - 1 {
+        if !is_fang(points, i, em.y, lowest) { continue }
+        if left == 0 {
+            let p = points.read_at(i)
+            return .Some((p.x, p.y))
+        }
+        left -= 1
+    }
+    .None
+}
+
+priv fn is_fang(points: std.ffi.MutPtr<OutlinePoint>, i: u64, em: f32, lowest: f32) -> bool needs { std.Unsafe } {
+    let p = points.read_at(i)
+    let y = p.y / em
+    p.kind <= 1 && y < lowest + 0.1 && y < points.read_at(i - 1).y / em && y < points.read_at(i + 1).y / em
+}
+
+/// A glyph to add after the letter it hangs from.
+@derive(Copy)
+priv struct Piece { after: u64, glyph: u32, x: i32, y: i32 }
+
+/// `scripts/drips.py` stores the strands at U+E001 and up, and the falling drops at U+E011.
+priv const STRAND_CHARACTER: u32 = 0xE000
+priv const DROP_CHARACTER: u32 = 0xE010
+
+/// Hangs drips from the wet letters, as extra glyphs that take up no width.
+priv fn bleed(font: u32, s: effects.Settings, mut run: Contents, em: Scale) -> bool needs { Host, std.Unsafe } {
+    let pieces: Vec<Piece> = Vec.new()
+    let info = at<GlyphInfo>(run.info)
+    let pos = at<GlyphPosition>(run.pos)
+    for i in 0..run.length.to_u64() {
+        let glyph = info.read_at(i).codepoint
+        let place = i.to_u32()
+        if !effects.is_wet(s, place, glyph) { continue }
+        let .Some((fang_x, fang_y)) = fang(font, glyph, em, effects.roll(place, glyph, 4)) else { continue }
+        let d = effects.drip(s, place, glyph)
+        let p = pos.read_at(i)
+        // The letter has already moved the pen on by its width, so step back to it.
+        let x = p.x_offset - p.x_advance + fang_x.to_i32()
+        let y = p.y_offset + fang_y.to_i32()
+        let strand = Host.glyph_for(font, STRAND_CHARACTER + d.strand, 0)
+        pieces.push(Piece { after: i, glyph: strand, x, y: y + (d.raise * em.y).to_i32() })
+        if d.drop != 0 {
+            let drop = Host.glyph_for(font, DROP_CHARACTER + d.drop, 0)
+            pieces.push(Piece { after: i, glyph: drop, x, y: y - (d.fall * em.y).to_i32() })
+        }
+    }
+    if pieces.len() == 0 { return true }
+
+    let letters = run.length.to_u64()
+    let to = letters + pieces.len()
+    if Host.resize_contents(mut run, to.to_u32()) == 0 { return false }
+    // Resizing moved both lists. Fill them from the back, so nothing is overwritten too early.
+    let info = at<GlyphInfo>(run.info)
+    let pos = at<GlyphPosition>(run.pos)
+    let next = pieces.len()
+    let i = letters
+    while i > 0 {
+        i -= 1
+        let letter = info.read_at(i)
+        let place = pos.read_at(i)
+        while next > 0 && pieces[next - 1].after == i {
+            next -= 1
+            to -= 1
+            let piece = pieces[next]
+            info.write_at(to, GlyphInfo { codepoint: piece.glyph, ..letter })
+            pos.write_at(to, GlyphPosition { x_advance: 0, y_advance: 0, x_offset: piece.x, y_offset: piece.y, ..place })
+        }
+        to -= 1
+        info.write_at(to, letter)
+        pos.write_at(to, place)
+    }
+    true
+}
+
+/// Moves the shaped glyphs and adds the drips.
+priv fn haunt(font: u32, buffer: u32, s: effects.Settings) -> bool needs { Host, std.Unsafe } {
+    let em_x: i32 = 0
+    let em_y: i32 = 0
+    Host.font_scale(font, mut em_x, mut em_y)
+    if em_x == 0 || em_y == 0 { return true }
+    let em = Scale { x: em_x.to_f32(), y: em_y.to_f32() }
+    let run = Contents {}
+    if Host.copy_contents(buffer, mut run) == 0 { return false }
+    if run.length == 0 { return true }
+    if s.wave != 0 { wave(s, run, em) }
+    let ok = (s.drip == 0 || bleed(font, s, mut run, em)) && Host.set_contents(buffer, run) != 0
+    Host.free_contents(mut run)
+    ok
+}
+
+/// The entry point. Returns 0 to tell HarfBuzz that shaping failed.
+@export("shape")
+pub fn shape(_plan: u32, font: u32, buffer: u32, features: u32, count: u32) -> i32 {
+    provide { Host, std.Unsafe } {
+        let s = read_settings(features, count)
+        if s.leet && !leet_text(buffer) { return 0 }
+        // Normal OpenType shaping first: glyphs, kerning, ligatures.
+        if Host.shape_with(font, buffer, features, count, c"ot") == 0 { return 0 }
+        // 4 is left to right and 5 is right to left. The effects are for horizontal text only.
+        let direction = Host.direction(buffer)
+        let horizontal = direction == 4 || direction == 5
+        if horizontal && (s.wave != 0 || s.drip != 0) && !haunt(font, buffer, s) { return 0 }
+        1
+    }
+}

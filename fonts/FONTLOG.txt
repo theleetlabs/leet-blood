@@ -1,0 +1,16 @@
+leet-blood is based on Chakra Petch Bold.
+
+Original: https://github.com/m4rc1e/Chakra-Petch
+Copied from: https://github.com/google/fonts/tree/main/ofl/chakrapetch
+License: SIL Open Font License 1.1, in OFL.txt
+
+Changes in leet-blood 0.2.0:
+- Carved the letters with fangs, horns and tears. scripts/carve.py does this. Widths and
+  kerning are unchanged.
+- Added 11 zero-width drip glyphs at U+E001 to U+E006 and U+E011 to U+E015.
+
+Changes in leet-blood 0.1.0:
+- Renamed to leet-blood, with a single Regular style.
+- Added a Wasm table holding a text shaper written in Blood.
+- Removed the digital signature, which no longer matched.
+- In that version the letter shapes, spacing and kerning were unchanged.

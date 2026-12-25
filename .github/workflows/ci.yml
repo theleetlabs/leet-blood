@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  BLOOD_VERSION: 0.0.22
+  # The Blood commit whose installer this uses. The installer checks each download's SHA-256.
+  BLOOD_COMMIT: c5b5c50a8a70bfad07dbc84b568ab41186a64537
+
+jobs:
+  # The committed font, the page and the scripts. Doesn't need Blood.
+  site:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  # Rebuilds the font and the pool from the Blood source, then runs the same tests on them.
+  font:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y clang lld
+      - name: Install Blood
+        run: |
+          curl -fsSL "https://raw.githubusercontent.com/anomalyco/blood/$BLOOD_COMMIT/tools/install/install.sh" -o "$RUNNER_TEMP/install.sh"
+          sh "$RUNNER_TEMP/install.sh" --version "$BLOOD_VERSION"
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - run: pip install -r requirements.txt
+      - run: npm ci
+      - run: npm run test:blood
+      - run: npm run font
+      - run: npm run pool
+      - run: npm test
+      - uses: actions/upload-artifact@v7
+        with:
+          name: leet-blood-font
+          path: fonts/dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: leet-blood-pool
+          path: web/pool.wasm

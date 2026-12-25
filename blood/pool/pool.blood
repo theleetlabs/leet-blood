@@ -1,0 +1,78 @@
+/// What happens to blood after it leaves a letter: it falls, lands and makes waves. This is the
+/// pure half, with no pointers, so `blood test` checks it natively.
+///
+/// Distances are in screen pixels with y pointing down. Times are in seconds.
+namespace pool
+
+pub const GRAVITY: f32 = 1500.0
+
+/// How strongly the surface pulls back to level, and how fast it calms down.
+pub const PULL: f32 = 26.0
+pub const CALM: f32 = 1.5
+/// How much of its neighbours' height a column feels. This is what makes ripples travel.
+pub const SPREAD: f32 = 900.0
+
+/// One thin upright slice of the pool. `up` is its height above the level surface.
+@repr(C) @derive(Copy, Eq, Show)
+pub struct Column { up: f32 = 0.0, speed: f32 = 0.0 }
+
+/// A drop in the air. A `size` of 0 means the slot is free.
+@repr(C) @derive(Copy, Eq, Show)
+pub struct Drop { x: f32 = 0.0, y: f32 = 0.0, vx: f32 = 0.0, vy: f32 = 0.0, size: f32 = 0.0 }
+
+/// Moves one column, given the heights on either side of it.
+pub fn ripple(c: Column, left: f32, right: f32, dt: f32) -> Column {
+    let force = (left + right - c.up * 2.0) * SPREAD - c.up * PULL - c.speed * CALM
+    let speed = c.speed + force * dt
+    Column { up: c.up + speed * dt, speed }
+}
+
+/// Moves one drop through the air.
+pub fn fall(d: Drop, dt: f32) -> Drop {
+    let vy = d.vy + GRAVITY * dt
+    Drop { x: d.x + d.vx * dt, y: d.y + vy * dt, vy, ..d }
+}
+
+/// The push a landing drop gives a column `away` pixels from where it hit. The middle goes down
+/// and a ring around it comes up, so the pool doesn't gain or lose much.
+pub fn push(d: Drop, away: f32) -> f32 {
+    let reach = d.size * 2.5 + 6.0
+    let r = away / reach
+    let r2 = r * r
+    if r2 >= 4.0 { return 0.0 }
+    let fade = (1.0 - r2 / 4.0) * (1.0 - r2 / 4.0)
+    (r2 * 1.75 - 1.0) * fade * d.vy * d.size * 0.022
+}
+
+/// One of the droplets thrown up by a landing. `which` runs from 0.
+pub fn splash(d: Drop, which: u32, luck: u32) -> Drop {
+    let side: f32 = if which % 2 == 0 { -1.0 } else { 1.0 }
+    let a = (luck % 100).to_f32() / 100.0
+    let b = (luck / 100 % 100).to_f32() / 100.0
+    Drop {
+        x: d.x
+        y: d.y
+        vx: side * (25.0 + a * 95.0)
+        vy: 0.0 - d.vy * (0.2 + b * 0.22)
+        size: d.size * (0.2 + a * 0.18)
+    }
+}
+
+/// The pool's new depth, from 0 to 1. It closes in on `target` and never jumps.
+pub fn rise(depth: f32, target: f32, dt: f32) -> f32 {
+    let step = dt * 1.1
+    depth + (target - depth) * (if step > 1.0 { 1.0 } else { step })
+}
+
+/// Where the depth is heading after one more drop. The first drop makes a puddle, and it
+/// takes well over a hundred to fill the pool.
+pub fn fill(target: f32) -> f32 {
+    let next = (if target < 0.05 { 0.05 } else { target }) + 0.007
+    if next > 1.0 { 1.0 } else { next }
+}
+
+/// A repeatable random number, and the seed for the next one.
+pub fn luck(seed: u32) -> u32 {
+    let mask: u64 = 0xFFFFFFFF
+    ((seed.to_u64() * 1664525 + 1013904223) & mask).to_u32()
+}

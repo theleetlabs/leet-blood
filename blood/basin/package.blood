@@ -1,0 +1,9 @@
+/// Keeps the pool's state in memory the page lends it, which is why it declares `ffi`. It calls
+/// nothing outside itself.
+Package {
+    name: "basin"
+    version: "0.1.0"
+    caps: []
+    deps: [Dep { name: "pool", caps: [] }]
+    ffi: Ffi { symbols: ["release", "tick"] }
+}

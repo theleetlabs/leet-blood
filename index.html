@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>leet-blood, a font with a program in it</title>
+    <meta name="description" content="A torn, fanged font that drips. The code that makes it bleed is written in Blood and lives in the font file." />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0a0a0a" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23dc1f3a' d='M3 1h3v11h7v3H3z'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="/web/style.css" />
+  </head>
+  <body>
+    <section class="hero" id="hero" data-watch="hero" aria-label="Demo">
+      <header>
+        <h1>leet-blood</h1>
+        <p>A font with a program inside it, written in <a href="https://blood-lang.org/">Blood</a>. The program makes the letters bleed.</p>
+        <a id="repo" hidden>Source</a>
+      </header>
+
+      <form id="controls" autocomplete="off">
+        <label><input id="drip" type="checkbox" role="switch" checked /> Drip</label>
+        <label><input id="leet" type="checkbox" role="switch" /> 1337</label>
+        <label class="range">Wave <input id="wave" type="range" min="0" max="5" value="1" /></label>
+        <button id="play" type="button">Pause</button>
+        <p class="hint">Click the word to type. Drag it to move the wave and time.</p>
+      </form>
+
+      <div class="word" id="word">
+        <input id="text" type="text" value="leet-blood" maxlength="60" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Text to bleed" />
+        <p class="plain-word" aria-hidden="true">leet-blood</p>
+      </div>
+      <p id="problem" role="alert" hidden></p>
+
+      <svg class="letters" aria-hidden="true">
+        <g id="caret" hidden><path /></g>
+        <g id="letters"></g>
+      </svg>
+      <canvas id="pool" aria-hidden="true"></canvas>
+    </section>
+
+    <main>
+      <section class="handover">
+        <p class="big">
+          Two Blood programs are running up there. The one in the font finds a fang on each letter,
+          grows a drop from it and lets go. The second one takes the fall, the splash and the ripples.
+        </p>
+        <p>
+          JavaScript passes them your input and draws what comes back. The font's program is
+          <span id="program-size">about 12 KB</span> and the pool's is <span id="pool-size">about 5 KB</span>.
+          Together they took <span id="took">under a millisecond</span> for the last frame.
+        </p>
+      </section>
+
+      <section class="compare" data-watch="compare" aria-labelledby="compare-title">
+        <h2 id="compare-title">Browsers skip the program</h2>
+        <div class="both">
+          <svg id="both" aria-hidden="true">
+            <clipPath id="wet-half"><rect id="wet-clip" /></clipPath>
+            <clipPath id="dry-half"><rect id="dry-clip" /></clipPath>
+            <g clip-path="url(#wet-half)"><g id="wet"></g></g>
+            <g clip-path="url(#dry-half)"><text id="dry"></text></g>
+          </svg>
+          <input id="split" type="range" min="0" max="100" value="52" aria-label="How much of the word runs the program" />
+          <span id="divider" class="divider" aria-hidden="true"></span>
+        </div>
+        <p>
+          Left of the line, this page runs the code in the font. Right of it, your browser uses the
+          same font the usual way. The fangs are part of the letters, so they show up on both sides.
+        </p>
+      </section>
+
+      <section class="anatomy" data-watch="anatomy" aria-labelledby="anatomy-title">
+        <div class="specimen">
+          <h2 id="anatomy-title">One drop, and the function that decides it</h2>
+          <svg id="fang" aria-hidden="true"><g id="fang-glyphs"></g></svg>
+          <label class="range"><span id="moment">Growing</span> <input id="time" type="range" min="0" max="359" step="any" value="60" aria-label="Moment in the drip" /></label>
+        </div>
+        <pre tabindex="0" aria-label="The drip function, in Blood"><code id="drip-code"></code></pre>
+      </section>
+
+      <section aria-labelledby="file-title">
+        <h2 id="file-title">Where the program lives</h2>
+        <ul id="tables" class="tables" aria-label="Tables in the font file"></ul>
+        <p>
+          This is the whole <span id="font-size">146 KB</span> font file, to scale. A font is a set of named
+          tables, and the solid one, <code>Wasm</code>, is the program. HarfBuzz, the engine that places
+          letters in Chrome, Firefox and Android, runs it if built to.
+        </p>
+      </section>
+
+      <section aria-labelledby="blood-title">
+        <h2 id="blood-title">Why it's a good fit for Blood</h2>
+        <div class="reason">
+          <p>The signature says what a function can reach. <code>wave</code> can only touch memory. <code>fang</code> can also call HarfBuzz.</p>
+          <pre tabindex="0" aria-label="Two function signatures, in Blood"><code id="needs-code"></code></pre>
+        </div>
+        <div class="reason">
+          <p><code>defer</code> hands the letter's outline back on every way out of the function, and this one has four.</p>
+          <pre tabindex="0" aria-label="Use of defer, in Blood"><code id="defer-code"></code></pre>
+        </div>
+        <div class="reason">
+          <p>The pool's physics is a package with no capabilities, so the compiler won't let it touch raw memory, and its tests run without a browser. This is the ripple.</p>
+          <pre tabindex="0" aria-label="The pool package and its ripple function, in Blood"><code id="ripple-code"></code></pre>
+        </div>
+      </section>
+
+      <section aria-labelledby="get-title">
+        <h2 id="get-title">Take it with you</h2>
+        <a class="download" href="./leet-blood.ttf" download>Download leet-blood.ttf</a>
+        <p>To see it bleed outside this page, use a HarfBuzz built with <code>-Dwasm=enabled</code>.</p>
+      </section>
+    </main>
+
+    <footer>
+      <p>
+        Letters based on Chakra Petch, which sets the rest of this page, under the SIL Open Font
+        License. Code under the MIT license.
+      </p>
+    </footer>
+    <script type="module" src="/web/main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,103 @@
+/// The half of the pool that talks to the page. `web/pool.js` lends it a block of memory laid out
+/// as one `Basin`, then `COLUMNS` columns, then `DROPS` drops, and reads the same block to draw.
+namespace basin
+
+pub const COLUMNS: u64 = 192
+pub const DROPS: u64 = 96
+
+@repr(C) @derive(Copy)
+pub struct Basin {
+    width: f32
+    /// Where the bottom of the pool is, and how deep it gets.
+    floor: f32
+    deepest: f32
+    /// How full it is, from 0 to 1, and how full it's on its way to being.
+    depth: f32
+    target: f32
+    seed: u32
+    /// Drops that have landed, not counting the splashes they made.
+    landed: u32
+    next: u32
+}
+
+/// Anything smaller is a splash, which doesn't splash again. `pool.splash` makes droplets less
+/// than 0.4 times the size, so `web/hero.js` keeps drops between this and 10.
+priv const SMALLEST_DROP: f32 = 4.0
+
+priv const BASIN_BYTES: u32 = 32
+priv const COLUMN_BYTES: u32 = 8
+
+priv fn at<T>(address: u32) -> std.ffi.MutPtr<T> needs { std.Unsafe } {
+    std.ffi.MutPtr.from_raw<T>(address.to_u64())
+}
+
+priv fn columns_at(state: u32) -> u32 { state + BASIN_BYTES }
+priv fn drops_at(state: u32) -> u32 { state + BASIN_BYTES + COLUMNS.to_u32() * COLUMN_BYTES }
+
+/// Puts a drop in the oldest slot. With 96 slots, that one is nearly always free.
+priv fn add(state: u32, mut b: Basin, d: pool.Drop) needs { std.Unsafe } {
+    at<pool.Drop>(drops_at(state)).write_at(b.next.to_u64(), d)
+    b.next = (b.next + 1) % DROPS.to_u32()
+}
+
+/// Lets go of a drop.
+@export("release")
+pub fn release(state: u32, x: f32, y: f32, size: f32) {
+    provide { std.Unsafe } {
+        let b = at<Basin>(state).read_at(0)
+        add(state, mut b, pool.Drop { x, y, size })
+        at<Basin>(state).write_at(0, b)
+    }
+}
+
+/// Moves everything forward by `dt` seconds. Keep it under about 1/60 or the ripples blow up.
+@export("tick")
+pub fn tick(state: u32, dt: f32) {
+    provide { std.Unsafe } {
+        let b = at<Basin>(state).read_at(0)
+        b.depth = pool.rise(b.depth, b.target, dt)
+        let surface = b.floor - b.depth * b.deepest
+        let columns = at<pool.Column>(columns_at(state))
+        let drops = at<pool.Drop>(drops_at(state))
+
+        for i in 0..DROPS {
+            let d = drops.read_at(i)
+            if d.size <= 0.0 { continue }
+            let moved = pool.fall(d, dt)
+            if moved.y < surface || moved.vy < 0.0 {
+                drops.write_at(i, moved)
+                continue
+            }
+            drops.write_at(i, pool.Drop {})
+            land(state, mut b, pool.Drop { y: surface - 1.0, ..moved })
+        }
+
+        // Each column needs its left neighbour's old height, which has been overwritten by then.
+        let left = columns.read_at(0).up
+        for i in 0..COLUMNS {
+            let c = columns.read_at(i)
+            let right = if i + 1 < COLUMNS { columns.read_at(i + 1).up } else { c.up }
+            columns.write_at(i, pool.ripple(c, left, right, dt))
+            left = c.up
+        }
+        at<Basin>(state).write_at(0, b)
+    }
+}
+
+/// Pushes the surface, and throws up droplets if the drop was big enough.
+priv fn land(state: u32, mut b: Basin, d: pool.Drop) needs { std.Unsafe } {
+    let columns = at<pool.Column>(columns_at(state))
+    let apart = b.width / (COLUMNS - 1).to_f32()
+    for i in 0..COLUMNS {
+        let c = columns.read_at(i)
+        let push = pool.push(d, i.to_f32() * apart - d.x)
+        columns.write_at(i, pool.Column { speed: c.speed + push, ..c })
+    }
+    if d.size < SMALLEST_DROP { return }
+    b.landed += 1
+    b.target = pool.fill(b.target)
+    for which in 0..5 {
+        b.seed = pool.luck(b.seed)
+        add(state, mut b, pool.splash(d, which.to_u32(), b.seed / 65536))
+    }
+}

@@ -1,0 +1,35 @@
+{
+  "name": "leet-blood",
+  "version": "0.2.0",
+  "description": "A torn, fanged font that drips. The code that makes it bleed is written in Blood and lives in the font file.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "font": "python3 scripts/build_font.py",
+    "font:prebuilt": "python3 scripts/build_font.py --prebuilt",
+    "pool": "python3 scripts/build_pool.py",
+    "lint": "eslint .",
+    "test": "npm run test:web && npm run test:scripts",
+    "test:web": "node --test tests/*.test.js",
+    "test:scripts": "python3 -m unittest discover -s tests",
+    "test:blood": "blood check && blood test",
+    "harfbuzz": "bash scripts/build_harfbuzz.sh",
+    "test:harfbuzz": "python3 scripts/test_harfbuzz.py"
+  },
+  "dependencies": {
+    "harfbuzzjs": "^1.6.4"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "vite": "^8.4.6"
+  }
+}

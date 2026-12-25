@@ -1,0 +1,63 @@
+namespace effects
+
+priv fn close(a: f32, b: f32) -> bool { a - b < 0.01 && b - a < 0.01 }
+
+test "leet swaps letters in both cases and leaves the rest" {
+    assert leet('L') == '1'
+    assert leet('e') == '3'
+    assert leet('T') == '7'
+    assert leet('b') == 'b'
+    assert leet(0x1F600) == 0x1F600
+}
+
+test "settings come from feature tags" {
+    let s = Settings {}
+    assert s.wave == 1
+    assert !s.leet
+    assert s.apply(tag('W', 'A', 'V', 'E'), 0).wave == 0
+    assert s.apply(tag('W', 'A', 'V', 'E'), 99).wave == MAX_WAVE
+    assert s.apply(tag('P', 'H', 'A', 'S'), 450).phase == 90
+    assert s.apply(tag('L', 'E', 'E', 'T'), 1).leet
+    assert s.apply(tag('D', 'R', 'I', 'P'), 99).drip == MAX_DRIP
+    assert s.apply(tag('k', 'e', 'r', 'n'), 0) == s
+}
+
+test "the wave starts at zero, peaks a quarter of the way along and scales with size" {
+    let s = Settings {}
+    assert close(lift(s, 0.0, 1000.0), 0.0)
+    assert close(lift(s, 1000.0, 1000.0), 120.0)
+    assert close(lift(s, 3000.0, 1000.0), -120.0)
+    assert close(lift(s, 2000.0, 2000.0), 240.0)
+    assert close(lift(Settings { phase: 90 }, 0.0, 1000.0), 120.0)
+}
+
+test "wave 0 is flat" {
+    assert lift(Settings { wave: 0 }, 1000.0, 1000.0) == 0.0
+}
+
+test "drip 0 is dry, 3 wets everything and 1 is in between" {
+    let some: u32 = 0
+    for i in 0u32..200u32 {
+        assert !is_wet(Settings { drip: 0 }, i, 7)
+        assert is_wet(Settings { drip: 3 }, i, 7)
+        if is_wet(Settings {}, i, 7) { some += 1 }
+    }
+    assert some > 50 && some < 130
+}
+
+test "drips stay in range and join up over a whole turn" {
+    for letter in 0u32..40u32 {
+        let last = drip(Settings { phase: 359 }, letter, 12)
+        for phase in 0u32..360u32 {
+            let d = drip(Settings { phase }, letter, 12)
+            assert d.strand >= 1 && d.strand <= STRANDS
+            assert d.raise >= -0.0001 && d.raise <= STRAND_STEP + 0.0001
+            assert d.drop <= DROPS
+            assert d.fall < 0.7
+            let length = d.strand.to_f32() * STRAND_STEP - d.raise
+            let before = last.strand.to_f32() * STRAND_STEP - last.raise
+            assert length - before < 0.01 && before - length < 0.01
+            last = d
+        }
+    }
+}

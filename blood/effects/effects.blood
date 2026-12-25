@@ -1,0 +1,127 @@
+/// The pure half of the leet-blood shaper: no host calls and no pointers, so `blood test`
+/// checks it natively.
+namespace effects
+
+/// `WAVE` goes from 0 (flat) to this.
+pub const MAX_WAVE: u32 = 5
+
+/// `DRIP` goes from 0 (dry) to this.
+pub const MAX_DRIP: u32 = 3
+
+/// The font has this many strand glyphs, each `STRAND_STEP` em longer than the last, and this
+/// many falling drops, each smaller than the last. `scripts/drips.py` draws them.
+pub const STRANDS: u32 = 6
+pub const STRAND_STEP: f32 = 0.04
+pub const DROPS: u32 = 5
+
+/// What the text asked for, read from OpenType feature settings.
+@derive(Copy, Eq, Show)
+pub struct Settings {
+    /// `WAVE`: 0 is flat, 1 is the default height, 5 is five times that.
+    wave: u32 = 1
+    /// `PHAS`: where the wave starts, in degrees. Change it over time to animate the text.
+    phase: u32 = 0
+    /// `DRIP`: 0 is dry, 1 wets some letters, 3 wets all of them.
+    drip: u32 = 1
+    /// `LEET`: anything but 0 swaps letters for look-alike digits.
+    leet: bool = false
+}
+
+/// An OpenType tag, four ASCII letters packed big-endian, as HarfBuzz passes them.
+pub fn tag(a: u8, b: u8, c: u8, d: u8) -> u32 {
+    (a.to_u32() << 24) | (b.to_u32() << 16) | (c.to_u32() << 8) | d.to_u32()
+}
+
+/// Applies one feature setting. Tags that aren't ours are for the OpenType shaper.
+pub fn Settings.apply(s: Settings, feature: u32, value: u32) -> Settings {
+    if feature == tag('W', 'A', 'V', 'E') {
+        Settings { wave: if value > MAX_WAVE { MAX_WAVE } else { value }, ..s }
+    } else if feature == tag('P', 'H', 'A', 'S') {
+        Settings { phase: value % 360, ..s }
+    } else if feature == tag('D', 'R', 'I', 'P') {
+        Settings { drip: if value > MAX_DRIP { MAX_DRIP } else { value }, ..s }
+    } else if feature == tag('L', 'E', 'E', 'T') {
+        Settings { leet: value != 0, ..s }
+    } else {
+        s
+    }
+}
+
+/// The digit that stands in for a letter, or the character unchanged.
+pub fn leet(c: u32) -> u32 {
+    match c {
+        0x41 | 0x61 => 0x34, // A a -> 4
+        0x45 | 0x65 => 0x33, // E e -> 3
+        0x49 | 0x69 => 0x31, // I i -> 1
+        0x4C | 0x6C => 0x31, // L l -> 1
+        0x4F | 0x6F => 0x30, // O o -> 0
+        0x53 | 0x73 => 0x35, // S s -> 5
+        0x54 | 0x74 => 0x37, // T t -> 7
+        _ => c,
+    }
+}
+
+/// How far to lift the glyph whose middle is `x` along the line. `em` is the font size in the
+/// same units, so the wave keeps its shape at every size: 4 em long, 0.12 em high at `wave` 1.
+pub fn lift(s: Settings, x: f32, em: f32) -> f32 {
+    if s.wave == 0 || em <= 0.0 { return 0.0 }
+    let turn: f32 = 6.2831855
+    let angle = x / (em * 4.0) * turn + s.phase.to_f32() / 360.0 * turn
+    angle.sin() * em * 0.12 * s.wave.to_f32()
+}
+
+/// A repeatable random number for a letter, so each one keeps its own drip from frame to frame.
+/// `salt` picks which of its random numbers.
+pub fn roll(place: u32, glyph: u32, salt: u32) -> u32 {
+    let mask: u64 = 0xFFFFFFFF
+    let h = (place.to_u64() * 0x9E3779B1 + glyph.to_u64() * 0x85EBCA77 + salt.to_u64() * 0xC2B2AE3D) & mask
+    h = ((h ^ (h >> 15)) * 0x2C1B3C6D) & mask
+    h = ((h ^ (h >> 12)) * 0x297A2D39) & mask
+    (h ^ (h >> 15)).to_u32()
+}
+
+/// Whether this letter is one of the wet ones.
+pub fn is_wet(s: Settings, place: u32, glyph: u32) -> bool {
+    let chance: u32 = match s.drip { 0 => 0, 1 => 45, 2 => 75, _ => 100 }
+    roll(place, glyph, 1) % 100 < chance
+}
+
+/// A drip at one moment. Distances are in em, measured down from the fang it hangs from.
+@derive(Copy, Eq, Show)
+pub struct Drip {
+    /// Which strand glyph to use, from 1 to `STRANDS`.
+    strand: u32
+    /// How far to raise that glyph. The top of the strand then hides inside the fang, which
+    /// lets a few fixed lengths look like smooth growth.
+    raise: f32
+    /// Which falling drop to use, from 1 to `DROPS`, or 0 while nothing is falling.
+    drop: u32
+    fall: f32
+}
+
+/// The blood swells and stretches for the first 60% of a turn of `PHAS`. Then the drop lets go
+/// and falls, shrinking, while the strand pulls back up.
+pub fn drip(s: Settings, place: u32, glyph: u32) -> Drip {
+    let start = (roll(place, glyph, 2) % 360 + s.phase) % 360
+    let turn = start.to_f32() / 360.0
+    let longest = 0.1 + (roll(place, glyph, 3) % 100).to_f32() / 100.0 * 0.13
+    if turn < 0.6 {
+        let grown = turn / 0.6
+        strand(longest * grown * grown)
+    } else {
+        let gone = (turn - 0.6) / 0.4
+        let size = (gone * DROPS.to_f32()).to_u32() + 1
+        Drip {
+            drop: if size > DROPS { DROPS } else { size }
+            fall: longest + gone * gone * 0.45
+            ..strand(longest * (1.0 - gone))
+        }
+    }
+}
+
+/// The shortest strand glyph that covers `length`, raised by what's left over.
+priv fn strand(length: f32) -> Drip {
+    let steps = (length / STRAND_STEP).to_u32() + 1
+    let index = if steps > STRANDS { STRANDS } else { steps }
+    Drip { strand: index, raise: index.to_f32() * STRAND_STEP - length, drop: 0, fall: 0.0 }
+}

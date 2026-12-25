@@ -1,0 +1,12 @@
+/// `--allow-undefined` only works for Wasm, so this package can't run native tests. Logic that
+/// needs tests belongs in `effects`.
+Package {
+    name: "shaper"
+    version: "0.1.0"
+    caps: []
+    deps: [Dep { name: "effects", caps: [] }]
+    ffi: Ffi {
+        symbols: ["shape", "shape_with", "buffer_copy_contents", "buffer_set_contents", "buffer_contents_free", "buffer_get_direction", "font_get_scale", "buffer_contents_realloc", "font_get_glyph", "font_copy_glyph_outline", "glyph_outline_free"]
+        common: Link { ld_flags: ["--allow-undefined"] }
+    }
+}
