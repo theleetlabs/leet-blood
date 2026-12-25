@@ -7,20 +7,23 @@
   <img alt="The word leet-blood in torn red letters. Drops grow from the fangs, fall, and splash into a pool of blood." src="./assets/leet-blood.gif" width="900" />
 </picture>
 
-<p>A torn, fanged font with a program inside it that makes the letters bleed.</p>
+<p>A torn, fanged font for horror games. A program inside it makes the letters bleed.</p>
 
 <a href="https://github.com/theleetlabs/leet-blood/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/theleetlabs/leet-blood/actions/workflows/ci.yml/badge.svg?branch=main" /></a>
 
 </div>
 
-This is an experiment, made for fun. The program is written in [Blood](https://blood-lang.org/), compiled
-to WebAssembly and stored in the font file itself. It hangs drips from the fangs, and it can also put
-text on a wave or swap letters for 1337 digits.
+Use it for a title screen, a menu or the words "you died". It's free in commercial games too: the font is
+under the SIL Open Font License and the code is MIT.
 
-The letters started out as [Chakra Petch](https://github.com/m4rc1e/Chakra-Petch). A script carves them up.
+In a browser game the letters can drip while people play. You run the font through `web/host.js` and draw
+the outlines it gives you ([example](#settings)). Game engines like Godot load it as an ordinary font, so
+there you get the fangs without the drips. [Where it bleeds](#where-it-bleeds) has the full list.
 
-Most apps ignore the program, so there you get the fangs but no drips. [Where it bleeds](#where-it-bleeds)
-has the list.
+The program is written in [Blood](https://blood-lang.org/), compiled to WebAssembly and stored in the font
+file itself. It hangs drips from the fangs, and it can also put text on a wave or swap letters for 1337
+digits. The letters started out as [Chakra Petch](https://github.com/m4rc1e/Chakra-Petch), and a script
+carves them up.
 
 ## Run it locally
 
@@ -105,6 +108,7 @@ if turn < 0.6 {
 | The demo page, or any page using `web/host.js` | Yes | Yes |
 | HarfBuzz built with its Wasm shaper | Yes | Yes |
 | A normal web font in a browser | Yes | No |
+| Godot and other game engines | Yes | No |
 | Word, Figma and most other apps | Yes | No |
 
 Browsers ignore the `Wasm` table. The demo page gets around that by downloading the font, taking the

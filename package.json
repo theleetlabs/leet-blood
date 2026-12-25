@@ -1,7 +1,7 @@
 {
   "name": "leet-blood",
   "version": "0.2.0",
-  "description": "A torn, fanged font that drips. The code that makes it bleed is written in Blood and lives in the font file.",
+  "description": "A torn, fanged font for horror games. The code that makes it bleed is written in Blood and lives in the font file.",
   "type": "module",
   "private": true,
   "license": "MIT",
