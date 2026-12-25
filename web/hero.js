@@ -222,7 +222,7 @@ export class Hero {
       const stretch = 1.6 + Math.min(Math.hypot(vx, vy) / 500, 1.6);
       context.save();
       context.translate(x, y);
-      context.rotate(Math.atan2(vy, vx) - Math.PI / 2);
+      if (vx || vy) context.rotate(Math.atan2(vy, vx) - Math.PI / 2); // upright as it lets go
       context.beginPath();
       context.arc(0, 0, size, -0.35, Math.PI + 0.35);
       context.quadraticCurveTo(-size * 0.25, -size * stretch, 0, -size * stretch * 1.35);

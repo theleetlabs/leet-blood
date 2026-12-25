@@ -201,18 +201,6 @@ run `python3 scripts/test_harfbuzz.py --update`.
 </details>
 
 <details>
-<summary><strong>Put it on GitHub Pages</strong></summary>
-
-1. Push this folder to a repository with `main` as its default branch.
-2. In the repository, open **Settings**, then **Pages**, and set **Source** to **GitHub Actions**.
-3. Push again, or run "Deploy to GitHub Pages" from the **Actions** tab.
-
-The site appears at `https://<username>.github.io/<repository>/`. On a free GitHub plan the
-repository has to be public.
-
-</details>
-
-<details>
 <summary><strong>What's where</strong></summary>
 
 ```
