@@ -63,30 +63,95 @@ code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-si
 .hero header, .hero form { position: relative; z-index: 3; }
 .hero header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 1.5rem; }
 .hero header p { flex: 1 1 20rem; max-width: none; }
+/* Big enough to tap, with the glyph itself level with the title and the right edge. */
+.github { position: absolute; top: 50%; right: -0.6875rem; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; translate: 0 -50%; }
+.github svg { width: 1.375rem; fill: var(--white); }
+.github:hover svg { fill: var(--blood-bright); }
 h1 { margin: 0; font-size: inherit; }
 .hero :focus-visible, .anatomy :focus-visible { outline-color: var(--white); }
 
-#controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.5rem; margin-top: 0.5rem; }
-#controls label { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; cursor: pointer; }
-#controls input { accent-color: var(--blood); }
-#controls input[type="checkbox"] { width: 1.2rem; height: 1.2rem; margin: 0; }
-#controls input[type="range"] { width: 7rem; height: 2.75rem; }
+/* The options borrow blood-lang.org's tabs, dotted line and hints. */
+#controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.5rem; margin-top: clamp(0.5rem, 2svh, 1.25rem); }
+#controls, .specimen label { font: 400 0.9375rem/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+#controls label { display: flex; align-items: center; min-height: 2.75rem; cursor: pointer; }
+#controls label, #controls button { letter-spacing: 0.04em; text-transform: uppercase; }
+
+/* The checkbox is still there, unseen, on top of its label. */
+.tab { position: relative; color: var(--muted); }
+.tab input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.tab::after { content: ""; position: absolute; inset: calc(50% + 0.85rem) 0 auto; height: 1px; background: #55514e; }
+.tab:has(:checked) { color: var(--white); }
+.tab:has(:checked)::after {
+  height: 4px;
+  background: var(--blood);
+  clip-path: polygon(0 25%, 22% 10%, 24% 0, 47% 0, 49% 25%, 78% 20%, 80% 0, 100% 10%, 98% 75%, 70% 70%, 68% 100%, 41% 100%, 38% 75%, 14% 80%, 12% 100%, 0 90%);
+}
+.tab:hover, #controls #play:hover, #controls #help:is(:hover, :focus) { color: var(--white); }
+.tab:has(:focus-visible) { outline: 3px solid var(--white); outline-offset: 4px; }
+
+.range { --thumb: 14px; --line-red: linear-gradient(var(--blood) 0 0); --line-grey: linear-gradient(#55514e 0 0); }
+#controls .range { gap: 0.75rem; }
+.range input {
+  height: 2.75rem;
+  margin: 0;
+  appearance: none;
+  background:
+    var(--line-red) calc(var(--thumb) / 2) 50% / calc((100% - var(--thumb)) * var(--filled, 0)) 2px no-repeat,
+    var(--line-grey) 50% 50% / calc(100% - var(--thumb)) 1px no-repeat;
+  cursor: pointer;
+}
+.range input::-webkit-slider-runnable-track { background: none; }
+.range input::-webkit-slider-thumb { appearance: none; width: var(--thumb); height: var(--thumb); border-radius: 50%; background: var(--blood); }
+.range input::-moz-range-track { background: none; }
+.range input::-moz-range-thumb { width: var(--thumb); height: var(--thumb); border: 0; border-radius: 50%; background: var(--blood); }
+/* A dot for each height the page offers. */
+#wave {
+  --width: 5rem;
+  --step: calc((var(--width) - var(--thumb)) / 2);
+  width: var(--width);
+  background:
+    radial-gradient(circle, var(--blood) 0 2.5px, transparent 3px) calc((var(--thumb) - var(--step)) / 2) 50% / var(--step) 100% repeat-x,
+    var(--line-red) calc(var(--thumb) / 2) 50% / calc((100% - var(--thumb)) * var(--filled, 0)) 2px no-repeat,
+    var(--line-grey) 50% 50% / calc(100% - var(--thumb)) 1px no-repeat;
+}
+
 #controls button {
-  min-width: 4.5rem;
   min-height: 2.75rem;
   padding: 0;
   border: 0;
   background: none;
-  color: inherit;
+  color: var(--muted);
   font: inherit;
-  text-align: left;
-  text-decoration: underline 2px var(--blood);
-  text-underline-offset: 0.25em;
   cursor: pointer;
 }
-.hint { color: var(--muted); }
+#controls #play { min-width: 3.5rem; margin-left: auto; color: var(--blood-bright); text-align: right; }
 
-.word { position: relative; z-index: 2; margin: 1rem 0 27svh; cursor: text; touch-action: pan-y; }
+.help { position: relative; }
+#help { min-width: 1.5rem; }
+#tip {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: max-content;
+  max-width: none;
+  padding: 0.75rem 1rem;
+  background: #1a1716;
+  color: var(--code);
+  visibility: hidden;
+}
+.help:hover #tip, #help:focus + #tip { visibility: visible; }
+.touch { display: none; }
+@media (pointer: coarse) {
+  .mouse { display: none; }
+  .touch { display: inline; }
+}
+@media (forced-colors: active) {
+  .tab { gap: 0.5rem; }
+  .tab input { position: static; width: 1.2rem; height: 1.2rem; opacity: 1; }
+  .range input { appearance: auto; }
+}
+
+.word { position: relative; z-index: 2; margin: clamp(1rem, 9svh, 6rem) 0 27svh; cursor: text; touch-action: pan-y; }
 /* Holds the text and the keyboard focus. The letters and caret are drawn from it. */
 #text { position: absolute; top: 30%; left: 0; width: 100%; font-size: 1rem; opacity: 0; pointer-events: none; }
 .word:has(:focus-visible) { outline: 2px solid var(--line); outline-offset: 0.5rem; }
@@ -101,7 +166,7 @@ h1 { margin: 0; font-size: inherit; }
 
 #problem { position: absolute; z-index: 3; bottom: 1.5rem; left: var(--gutter); right: var(--gutter); color: var(--blood-bright); }
 .no-program .plain-word { display: block; }
-.no-program :is(#controls, #text, .letters, #pool, .handover, .both, .specimen svg, .specimen label, .tables) { display: none; }
+.no-program :is(#controls, #text, .letters, #pool, .both, .specimen svg, .specimen label, .tables) { display: none; }
 
 /* Under the surface */
 
@@ -109,10 +174,6 @@ main { padding-inline: var(--gutter); }
 main > section { padding-block: clamp(3.5rem, 9vw, 8rem); }
 main > section + section { padding-top: 0; }
 h2 { margin: 0 0 0.5em; max-width: 15em; font-size: clamp(2.125rem, 1.2rem + 4vw, 4.75rem); line-height: 1; letter-spacing: -0.025em; text-wrap: balance; }
-
-.handover { padding-top: clamp(1.5rem, 4vw, 3rem) !important; }
-.big { max-width: 24em; margin-bottom: 1em; font-size: clamp(1.625rem, 1.1rem + 2.2vw, 3rem); line-height: 1.15; letter-spacing: -0.015em; }
-.handover span { font-variant-numeric: tabular-nums; }
 
 .both { position: relative; }
 .both svg { display: block; width: 100%; height: 12rem; overflow: visible; fill: #000; }
@@ -136,7 +197,7 @@ h2 { margin: 0 0 0.5em; max-width: 15em; font-size: clamp(2.125rem, 1.2rem + 4vw
 #fang { display: block; width: 100%; height: clamp(20rem, 60vh, 36rem); fill: var(--blood); }
 .specimen label { display: flex; align-items: center; gap: 1rem; margin-top: 1rem; }
 .specimen label span { min-width: 5.2em; }
-.specimen input { flex: 1; min-width: 0; height: 2.75rem; accent-color: var(--blood); }
+.specimen input { flex: 1; min-width: 0; }
 
 pre { margin: 0; overflow-x: auto; color: var(--code); font: 400 0.9375rem/1.6 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
 pre code { font: inherit; display: block; width: max-content; min-width: 100%; }
@@ -166,9 +227,12 @@ footer { padding: 0 var(--gutter) 3rem; }
   .reason { grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); align-items: start; }
 }
 @media (max-width: 40rem) {
-  .hint { font-size: 0.9375rem; }
-  #controls { gap: 0 1.1rem; }
-  #controls input[type="range"] { width: 5rem; }
+  .github { top: 0.8rem; }
+  #controls { gap: 0 0.9rem; font-size: 0.875rem; }
+  #controls .range { gap: 0.5rem; }
+  #wave { --width: 4rem; }
+  .help { position: static; }
+  #tip { right: 0; width: auto; } /* as wide as the row of options */
 }
 @media (prefers-reduced-motion: reduce) {
   #caret { animation: none; }

@@ -14,16 +14,21 @@
     <section class="hero" id="hero" data-watch="hero" aria-label="Demo">
       <header>
         <h1>leet-blood</h1>
-        <p>A font with a program inside it, written in <a href="https://blood-lang.org/">Blood</a>. The program makes the letters bleed.</p>
-        <a id="repo" hidden>Source</a>
+        <p>This font has <a href="https://blood-lang.org/">Blood</a> in it.</p>
+        <a class="github" href="https://github.com/theleetlabs/leet-blood" aria-label="Source on GitHub">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z" /></svg>
+        </a>
       </header>
 
       <form id="controls" autocomplete="off">
-        <label><input id="drip" type="checkbox" role="switch" checked /> Drip</label>
-        <label><input id="leet" type="checkbox" role="switch" /> 1337</label>
-        <label class="range">Wave <input id="wave" type="range" min="0" max="5" value="1" /></label>
+        <label class="tab"><input id="drip" type="checkbox" role="switch" checked /> Drip</label>
+        <label class="tab"><input id="leet" type="checkbox" role="switch" /> Leet</label>
+        <label class="range">Wave <input id="wave" type="range" min="0" max="2" value="0" /></label>
+        <div class="help">
+          <button id="help" type="button" aria-label="Help" aria-describedby="tip">?</button>
+          <p id="tip" role="tooltip"><span class="mouse">Click</span><span class="touch">Tap</span> the word to type.<br />Drag it up for a wave, sideways for time.</p>
+        </div>
         <button id="play" type="button">Pause</button>
-        <p class="hint">Click the word to type. Drag it to move the wave and time.</p>
       </form>
 
       <div class="word" id="word">
@@ -40,18 +45,6 @@
     </section>
 
     <main>
-      <section class="handover">
-        <p class="big">
-          Two Blood programs are running up there. The one in the font finds a fang on each letter,
-          grows a drop from it and lets go. The second one takes the fall, the splash and the ripples.
-        </p>
-        <p>
-          JavaScript passes them your input and draws what comes back. The font's program is
-          <span id="program-size">about 12 KB</span> and the pool's is <span id="pool-size">about 5 KB</span>.
-          Together they took <span id="took">under a millisecond</span> for the last frame.
-        </p>
-      </section>
-
       <section class="compare" data-watch="compare" aria-labelledby="compare-title">
         <h2 id="compare-title">Browsers skip the program</h2>
         <div class="both">

@@ -14,15 +14,13 @@ const LARGEST_DROP = 10;
 const DRAG_STARTS = 6; // pixels
 const PIXELS_PER_WAVE = 36;
 const DEGREES_PER_PIXEL = 0.6;
-const MAX_WAVE = 5;
+const MAX_WAVE = 2; // the font goes up to 5
 
 export class Hero {
   phase = 0;
-  wave = 1;
+  wave = 0;
   drip = true;
   leet = false;
-  /** Milliseconds spent in each program for the last frame. */
-  took = { font: 0, pool: 0 };
 
   #font;
   #pool;
@@ -109,9 +107,7 @@ export class Hero {
   advance(seconds, held) {
     const waiting = this.#awake && !this.#pool.landed;
     if (!held) this.phase = (this.phase + seconds * (waiting ? OPENING_SPEED : DEGREES_PER_SECOND)) % 360;
-    const began = performance.now();
     this.#pool.advance(seconds);
-    this.took.pool = performance.now() - began;
   }
 
   draw() {
@@ -132,9 +128,7 @@ export class Hero {
   #drawLetters() {
     const { rows, size, box } = this.#layout;
     const scale = size / this.#font.upem;
-    const began = performance.now();
     const shaped = rows.map((row) => this.#shape(row, this.phase));
-    this.took.font = performance.now() - began;
 
     const visible = [];
     this.#rows = shaped.map(({ glyphs, width }, r) => {

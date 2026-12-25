@@ -10,15 +10,6 @@ const $ = (id) => document.getElementById(id);
 const FANG_DEGREES_PER_SECOND = 45;
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 
-/** On GitHub Pages, the address says which repository this is. */
-function linkRepository() {
-  const [owner, domain, end] = location.hostname.split(".");
-  const name = location.pathname.split("/")[1];
-  if (domain !== "github" || end !== "io" || !name) return;
-  $("repo").href = `https://github.com/${owner}/${name}`;
-  $("repo").hidden = false;
-}
-
 function showExcerpts() {
   const signature = (name) => cut(shaper, `priv fn ${name}(`, " {\n").replace(/ \{$/, "");
   showCode($("needs-code"), `${signature("wave")}\n\n${signature("fang")}`);
@@ -30,6 +21,11 @@ async function download(url) {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`${url} returned ${response.status}`);
   return response.arrayBuffer();
+}
+
+/** Tells the stylesheet how much of a slider's line to paint red. */
+function paintSlider(slider) {
+  slider.style.setProperty("--filled", slider.value / slider.max);
 }
 
 function fail(message) {
@@ -73,16 +69,12 @@ async function start(drip) {
   const anatomy = new Anatomy(font, { svg: $("fang"), group: $("fang-glyphs"), code: $("drip-code") }, drip);
 
   const tables = readTables(fontBytes);
-  const program = tables.find((table) => table.name === "Wasm").length;
   drawTables($("tables"), tables);
   $("font-size").textContent = `${(fontBytes.byteLength / 1024).toFixed(0)} KB`;
-  $("program-size").textContent = `${(program / 1024).toFixed(1)} KB`;
-  $("pool-size").textContent = `${(poolBytes.byteLength / 1024).toFixed(1)} KB`;
 
   let playing = !still.matches;
   let held = false;
   let last = null;
-  let reported = 0;
   const seen = { hero: true, compare: false, anatomy: false };
 
   function drawCompare() {
@@ -91,6 +83,7 @@ async function start(drip) {
 
   function drawFang() {
     const falling = anatomy.draw(Number($("time").value));
+    paintSlider($("time"));
     const label = falling ? "Falling" : "Growing";
     if ($("moment").textContent !== label) $("moment").textContent = label;
   }
@@ -133,10 +126,6 @@ async function start(drip) {
         drawFang();
       }
     });
-    if (now - reported > 500) {
-      reported = now;
-      $("took").textContent = `${(hero.took.font + hero.took.pool).toFixed(1)} ms`;
-    }
     if (fine) requestAnimationFrame(frame);
   }
 
@@ -149,6 +138,7 @@ async function start(drip) {
 
   function readControls() {
     hero.wave = Number($("wave").value);
+    paintSlider($("wave"));
     hero.drip = $("drip").checked;
     hero.leet = $("leet").checked;
     hero.skipOpening();
@@ -162,12 +152,16 @@ async function start(drip) {
   for (const name of ["focus", "blur"]) text.addEventListener(name, refresh);
   document.addEventListener("selectionchange", refresh);
   $("play").addEventListener("click", () => setPlaying(!playing));
+  $("help").addEventListener("keydown", (event) => {
+    if (event.key === "Escape") event.target.blur(); // closes the tooltip
+  });
   $("split").addEventListener("input", refresh);
   $("time").addEventListener("input", () => guard(drawFang));
   hero.listen({
     hold: (on) => (held = on),
     changed: () => {
       $("wave").value = hero.wave;
+      paintSlider($("wave"));
       refresh();
     },
   });
@@ -186,7 +180,6 @@ async function start(drip) {
   if (redraw()) setPlaying(playing);
 }
 
-linkRepository();
 showExcerpts();
 const drip = cut(effects, "pub fn drip(", "\n}\n");
 showCode($("drip-code"), drip);

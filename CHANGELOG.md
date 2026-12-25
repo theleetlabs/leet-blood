@@ -10,6 +10,7 @@
 - `npm run pool` builds the new program. CI builds and tests it too.
 - A new README, with an animation. `npm run media` redraws its pictures from the real font.
 - The "Run Blood" switch is gone. The comparison takes its place.
+- The page's options look like blood-lang.org's tabs, and the word starts out flat, with no wave.
 
 ## 0.2.0
 
