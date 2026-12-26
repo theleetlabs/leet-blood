@@ -256,6 +256,7 @@ are only open to collaborators, so please don't start on a fix before we've talk
 
 ## License
 
-The code is [MIT](LICENSE). The font files are under the
-[SIL Open Font License](fonts/OFL.txt), and changes to the original are listed in
-[fonts/FONTLOG.txt](fonts/FONTLOG.txt).
+Everything in `fonts/` is under the [SIL Open Font License 1.1](LICENSE-OFL), because the letters come from
+Chakra Petch, which uses it too. The rest of the repository is [MIT](LICENSE-MIT).
+
+[fonts/FONTLOG.txt](fonts/FONTLOG.txt) lists what changed from the original font.

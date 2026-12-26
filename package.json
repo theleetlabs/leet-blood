@@ -4,7 +4,7 @@
   "description": "A torn, fanged font for horror games. The code that makes it bleed is written in Blood and lives in the font file.",
   "type": "module",
   "private": true,
-  "license": "MIT",
+  "license": "MIT AND OFL-1.1",
   "engines": {
     "node": ">=20.19"
   },
